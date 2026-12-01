@@ -48,6 +48,21 @@ if (!process.env.SESSION_SECRET) {
 // registered here — before the global JSON body parser would consume/parse it.
 app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhookHandler);
 
+// Logs any request that makes memory jump or runs slowly (path only, never query strings
+// or bodies), to find what pushes the app toward Render's 512 MB limit.
+app.use((req, res, next) => {
+  const startRss = process.memoryUsage().rss;
+  const started = Date.now();
+  res.on('finish', () => {
+    const grewMb = Math.round((process.memoryUsage().rss - startRss) / 1048576);
+    const ms = Date.now() - started;
+    if (grewMb >= 15 || ms >= 3000) {
+      const size = Number(res.getHeader('content-length')) || 0;
+      console.log(`[slow-request] ${req.method} ${req.baseUrl || ''}${req.path} ${res.statusCode} ${ms} ms, memory +${grewMb} MB, response ${Math.round(size / 1024)} KB`);
+    }
+  });
+  next();
+});
 app.use(bodyParser.json({ limit: '10mb' })); // photo uploads are sent as base64 JSON
 app.use(cookieSession({
   name: 'cw_session',
