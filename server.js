@@ -121,4 +121,11 @@ app.listen(PORT, () => {
   startAutoCalendarSync();
   // Pull new bank transactions for the Budget tab every few hours (no-op until Plaid is set up).
   startAutoBankSync();
+  // Memory snapshot in the logs every 10 minutes (Render Starter has 512 MB), so a spike
+  // can be traced to a time and to heap vs. other memory.
+  const mb = (n) => Math.round(n / 1048576);
+  setInterval(() => {
+    const m = process.memoryUsage();
+    console.log(`[memory] rss ${mb(m.rss)} MB, heap ${mb(m.heapUsed)}/${mb(m.heapTotal)} MB, external ${mb(m.external)} MB, buffers ${mb(m.arrayBuffers)} MB`);
+  }, 10 * 60 * 1000).unref();
 });
