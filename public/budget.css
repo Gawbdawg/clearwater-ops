@@ -309,3 +309,5 @@ html[data-theme="dark"] .budget-taxmini-warn, html[data-theme="dark"] .budget-wa
 /* Forecast: what's included */
 #biForecast label.budget-check { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; margin-top: 10px; cursor: pointer; }
 #biForecast label.budget-check input { width: auto; flex-shrink: 0; }
+.bi-list .bi-row.bi-sum { border-top: 2px solid var(--border); }
+.bi-list .bi-row.bi-sum .bi-name { font-weight: 800; }

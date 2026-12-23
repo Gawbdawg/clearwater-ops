@@ -27,7 +27,7 @@ const todayRouter = require('./routes/today');
 const peopleRouter = require('./routes/people');
 const payRouter = require('./routes/pay');
 const budgetRouter = require('./routes/budget');
-const { startAutoBankSync, fixIncomeDeposits } = require('./lib/budget');
+const { startAutoBankSync, fixIncomeDeposits, labelPersonalTransfers } = require('./lib/budget');
 const stripeWebhookHandler = require('./routes/stripeWebhook');
 const { requireAdminAuth } = require('./lib/auth');
 const { startAutoCalendarSync } = require('./lib/autoSync');
@@ -140,6 +140,11 @@ app.listen(PORT, () => {
     const fixed = fixIncomeDeposits();
     if (fixed) console.log(`[budget] Marked ${fixed} Stripe / mobile deposit transaction(s) as customer income.`);
   } catch (e) { console.error('[budget] income deposit cleanup failed:', e.message); }
+  // One-time: transfers to the owner's own accounts become "Personal transfer".
+  try {
+    const labeled = labelPersonalTransfers();
+    if (labeled) console.log(`[budget] Labeled ${labeled} transfer(s) as personal transfers.`);
+  } catch (e) { console.error('[budget] personal transfer labels failed:', e.message); }
   startAutoBankSync();
   // Memory snapshot in the logs every 10 minutes (Render Starter has 512 MB), so a spike
   // can be traced to a time and to heap vs. other memory.

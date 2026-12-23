@@ -84,7 +84,7 @@
 
   function renderForecast(f) {
     const alert = !f.hasBalance ? '' : f.alert
-      ? `<div class="bi-alert bad"><b>Heads up:</b> the balance is projected to drop below your ${usd(f.threshold)} alert around <b>${dateLabel(f.alert.date, { weekday: 'short', month: 'short', day: 'numeric' })}</b> (${usd(f.alert.balance)}).${f.parts.transfers ? ` This assumes you keep moving about ${usd(-f.parts.transfers / f.days * 30)} a month to other accounts.` : ''}</div>`
+      ? `<div class="bi-alert bad"><b>Heads up:</b> the balance is projected to drop below your ${usd(f.threshold)} alert around <b>${dateLabel(f.alert.date, { weekday: 'short', month: 'short', day: 'numeric' })}</b> (${usd(f.alert.balance)}).${f.parts.personal ? ` That’s after about ${usd(-f.parts.personal / f.days * 30)} a month in personal transfers. Without them, you’d have ${usd(f.beforePersonal)} in ${f.days} days.` : ''}</div>`
       : `<div class="bi-alert ok">Cash looks healthy: the balance stays above your ${usd(f.threshold)} alert for the next ${f.days} days.</div>`;
     $('biForecast').innerHTML = `
       ${!f.hasBalance ? '<div class="bi-alert">No connected checking or savings balance yet, so this starts from $0 and shows the <b>change</b> in cash. Connect the business bank for a real balance.</div>' : ''}
@@ -93,7 +93,7 @@
         ${kpi('Cash now', usd(f.startingCash), f.cardsOwed ? `${usd(f.cardsOwed)} owed on cards` : 'Checking + savings')}
         ${kpi(`In ${f.days} days`, usd(f.endingCash), `${f.endingCash >= f.startingCash ? '▲' : '▼'} ${usd(Math.abs(f.endingCash - f.startingCash))}`, f.endingCash >= f.startingCash ? 'up' : 'down')}
         ${kpi('Lowest point', usd(f.lowPoint.balance), dateLabel(f.lowPoint.date, { weekday: 'short', month: 'short', day: 'numeric' }), f.lowPoint.balance < f.threshold ? 'down' : '')}
-        ${kpi('Expected in / out', `${short(f.expectedIn)} <span class="bi-dim">/</span> ${short(f.expectedOut)}`, `${usd(f.dailyVariable + (f.dailyLabor || 0) + (f.dailyMissingCard || 0))}/day everyday costs`)}
+        ${kpi('Expected in / out', `${short(f.expectedIn)} <span class="bi-dim">/</span> ${short(f.expectedOut)}`, `${usd(f.dailyVariable + (f.dailyLabor || 0) + (f.dailyMissingCard || 0))}/day everyday costs${f.parts.personal ? `, plus ${usd(-f.parts.personal)} personal transfers` : ''}`)}
       </div>
       <div class="bi-panel">
         <div class="bi-head"><h3 class="surface-subheading">Projected bank balance</h3>
@@ -107,12 +107,15 @@
         </div>
         <div class="bi-panel"><div class="bi-head"><h3 class="surface-subheading">What’s included</h3></div>
           <div class="bi-list">${[
+            ['Cash now', f.startingCash, 'sum'],
             ['Invoices already sent', f.parts.billed], ['Booked jobs', f.parts.booked], ['Other customer payments, at your usual pace', f.parts.otherIncome],
             ['Everyday costs', f.parts.everyday], ['Card spending without recorded purchases', f.parts.missingCard], ['Recurring bills', f.parts.bills],
-            ['Transfers to your other accounts', f.parts.transfers], ['Estimated taxes', f.parts.taxes],
-          ].filter(([, v]) => v).map(([label, v]) => `<div class="bi-row"><span class="bi-name">${label}</span><span class="bi-amt ${v < 0 ? 'out' : 'in'}">${v < 0 ? '' : '+'}${usd(v)}</span></div>`).join('')}</div>
+            ['Other transfers', f.parts.transfers], ['Estimated taxes', f.parts.taxes],
+            ...(f.parts.personal ? [['Cash from the business', f.beforePersonal, 'sum'], ['Personal transfers<small>Your own money, not a business cost</small>', f.parts.personal, 'own']] : []),
+            [`Cash in ${f.days} days`, f.endingCash, 'sum'],
+          ].filter(([, v, kind]) => v || kind === 'sum').map(([label, v, kind]) => `<div class="bi-row${kind === 'sum' ? ' bi-sum' : ''}"><span class="bi-name">${label}</span><span class="bi-amt ${kind ? '' : v < 0 ? 'out' : 'in'}">${kind === 'sum' || v < 0 ? '' : '+'}${usd(v)}</span></div>`).join('')}</div>
           ${f.notCounted.count ? `<p class="bi-note">Not counted: ${f.notCounted.count} invoice${f.notCounted.count === 1 ? '' : 's'} more than 90 days late (${usd(f.notCounted.total)}).</p>` : ''}
-          <label class="budget-check"><input type="checkbox" data-bi-include="includeTransfers" ${f.includeTransfers ? 'checked' : ''} /> Include transfers to other accounts</label>
+          <label class="budget-check"><input type="checkbox" data-bi-include="includeTransfers" ${f.includeTransfers ? 'checked' : ''} /> Include personal and other transfers</label>
           <label class="budget-check"><input type="checkbox" data-bi-include="includeTaxes" ${f.includeTaxes ? 'checked' : ''} /> Include estimated taxes (uncheck if you pay them from another account)</label>
           <div class="bi-head" style="margin-top:16px"><h3 class="surface-subheading">Low-balance alert</h3></div>
           <p class="bi-note" style="margin-top:0">Warn me when cash is projected to drop below:</p>
