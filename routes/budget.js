@@ -244,8 +244,12 @@ router.get('/forecast', (req, res) => {
 });
 
 router.put('/forecast-settings', (req, res) => {
-  const v = Math.max(0, Math.round(Number(req.body && req.body.lowBalanceAlert) || 0));
-  store.updateSettings({ budgetForecast: { ...(store.getSettings().budgetForecast || {}), lowBalanceAlert: v } });
+  const body = req.body || {};
+  const next = { ...(store.getSettings().budgetForecast || {}) };
+  if (body.lowBalanceAlert !== undefined) next.lowBalanceAlert = Math.max(0, Math.round(Number(body.lowBalanceAlert) || 0));
+  if (body.includeTaxes !== undefined) next.includeTaxes = !!body.includeTaxes;
+  if (body.includeTransfers !== undefined) next.includeTransfers = !!body.includeTransfers;
+  store.updateSettings({ budgetForecast: next });
   res.json(insights.forecast({ days: req.query.days, today: localToday() }));
 });
 

@@ -186,6 +186,13 @@
         <button class="btn small" data-budget-reconnect="${c.id}">Reconnect</button>
       </div>`;
     });
+    const gap = B.summary && B.summary.missingCards;
+    if (gap) {
+      html += `<div class="budget-notice budget-notice-warn">
+        <span><strong>Card purchases are missing for ${esc(gap.year)}.</strong> There ${gap.firstDate === gap.lastDate ? 'is a card payment' : 'are card payments'} totaling ${money(gap.total)} (${esc(longDate(gap.firstDate))}${gap.firstDate === gap.lastDate ? '' : ` to ${esc(longDate(gap.lastDate))}`})${gap.cards.length ? ` for ${esc(gap.cards.join(' and '))}` : ''} with no matching purchases, so profit and taxes look too high.</span>
+        <button class="btn small" data-budget-open-import>Import card statement</button>
+      </div>`;
+    }
     $('budgetSetupNotice').innerHTML = html;
     $('budgetConnectBtn').disabled = !(s.plaidConfigured && s.tokenKeyConfigured);
     $('budgetConnectBtn').title = $('budgetConnectBtn').disabled ? 'Bank connections need to be set up on the server first' : '';
@@ -228,6 +235,13 @@
       ${s.uncategorizedCount ? `<div class="budget-pl-note">${money(s.uncategorizedAmount)} in ${s.uncategorizedCount} uncategorized transaction${s.uncategorizedCount === 1 ? '' : 's'} isn’t counted yet.</div>` : ''}`;
   }
 
+  // Only say "behind" once we know what's been paid; until then, ask.
+  function taxStatus(t) {
+    if (!t.paidEntered) return `<div class="budget-taxmini-warn">Add what you’ve paid for ${esc(t.year)}${t.assumptions.stateRatePct ? '' : ' and your state tax rate'} to see if you’re on track.</div>`;
+    return (t.behindBy > 0 ? `<div class="budget-taxmini-warn">About ${money(t.behindBy)} behind on payments so far</div>` : '')
+      + (t.assumptions.stateRatePct ? '' : '<div class="budget-taxmini-warn">State income tax isn’t included. Add your rate.</div>');
+  }
+
   function renderTaxMini() {
     const t = B.tax && B.tax.estimate;
     if (!t) { $('budgetTaxMini').innerHTML = ''; return; }
@@ -237,7 +251,7 @@
       ${t.annualTotal > 0 ? `
         <div class="budget-taxmini-amt">${money(t.quarterlyPayment)}<span>per quarter</span></div>
         <div class="budget-taxmini-sub">${next ? `Next payment due <b>${esc(longDate(next.due))}</b> (Q${next.quarter})` : 'All four payments for this year are past due dates.'}</div>
-        ${t.behindBy > 0 ? `<div class="budget-taxmini-warn">About ${money(t.behindBy)} behind on payments so far</div>` : ''}
+        ${taxStatus(t)}
         <div class="budget-taxmini-sub">${money(t.annualTotal)} estimated for the year (${t.effectiveRatePct}% of projected profit)</div>`
         : '<div class="budget-taxmini-sub">No estimated tax yet — the business hasn’t shown a profit this year.</div>'}
       <button class="btn small" data-goto-view="taxes">See tax details</button>`;
@@ -372,9 +386,18 @@
     }).join('');
   }
 
+  // Business spending only counts once it has a category, so ask for one.
+  function needsCategory(category, use, select) {
+    if (category !== 'uncategorized' || use === 'personal') return false;
+    alert('Pick a category first. Business charges aren’t counted until they have one.');
+    select.focus();
+    return true;
+  }
+
   async function applyStore(card, use) {
     const key = card.dataset.store;
     const category = card.querySelector('[data-store-cat]').value;
+    if (needsCategory(category, use, card.querySelector('[data-store-cat]'))) return;
     card.classList.add('leaving');
     try {
       await api('/api/budget/review/group', { method: 'POST', body: JSON.stringify({ key, category, use, remember: true }) });
@@ -452,6 +475,7 @@
     const card = document.querySelector(`[data-review-id="${id}"]`);
     const category = document.querySelector(`[data-review-cat="${id}"]`).value;
     const remember = document.querySelector(`[data-review-remember="${id}"]`).checked;
+    if (needsCategory(category, use, document.querySelector(`[data-review-cat="${id}"]`))) return;
     card.classList.add('leaving');
     try {
       const res = await api(`/api/budget/transactions/${id}`, {
@@ -500,7 +524,7 @@
               <span class="q">Q${d.quarter}</span><span class="when">Due ${esc(longDate(d.due))}<small>covers ${esc(d.covers)}</small></span>
               <span class="amt">${money(t.quarterlyPayment)}</span></li>`).join('')}
           </ul>
-          <div class="budget-taxmini-sub">Paid so far for ${esc(t.year)}: <b>${money(t.paidSoFar)}</b>${t.behindBy > 0 ? ` · <span class="budget-warn-text">about ${money(t.behindBy)} behind</span>` : ''}</div>
+          <div class="budget-taxmini-sub">Paid so far for ${esc(t.year)}: <b>${t.paidEntered ? money(t.paidSoFar) : 'not entered yet'}</b>${t.behindBy > 0 ? ` · <span class="budget-warn-text">about ${money(t.behindBy)} behind</span>` : ''}</div>
           <p class="portal-hint" style="margin:8px 0 0;">Pay federal estimates at <a href="https://www.irs.gov/payments" target="_blank" rel="noopener">irs.gov/payments</a>, then record what you paid below.</p>
         </div>
       </div>
@@ -517,11 +541,11 @@
           <label>Other yearly income <small>e.g. a spouse’s or W-2 wages</small>
             <input type="number" name="otherIncome" min="0" step="any" inputmode="decimal" value="${st.otherIncome || ''}" placeholder="0" />
           </label>
-          <label>State income tax rate <small>% — ask your accountant</small>
+          <label>State income tax rate <small>%, Oregon’s main bracket is 8.75%. Ask your accountant</small>
             <input type="number" name="stateRate" min="0" max="20" step="any" inputmode="decimal" value="${st.stateRate || ''}" placeholder="0" />
           </label>
           <label>Estimated tax paid for ${esc(t.year)} <small>federal + state so far</small>
-            <input type="number" name="paidSoFar" min="0" step="any" inputmode="decimal" value="${paid || ''}" placeholder="0" />
+            <input type="number" name="paidSoFar" min="0" step="any" inputmode="decimal" value="${t.paidEntered ? paid : ''}" placeholder="0" />
           </label>
           <div class="budget-tax-form-actions"><button class="btn primary" type="submit">Update estimate</button><span id="budgetTaxSaved" class="portal-hint" style="margin:0;"></span></div>
         </form>
@@ -958,6 +982,10 @@
         alert(err.message);
       }
     };
+  });
+
+  $('budgetSetupNotice').addEventListener('click', (e) => {
+    if (e.target.closest('[data-budget-open-import]')) $('budgetImportBtn').click();
   });
 
   $('budgetImportBtn').addEventListener('click', () => {
