@@ -132,10 +132,10 @@ router.delete('/accounts/:id', (req, res) => {
 });
 
 router.post('/import-csv', (req, res) => {
-  const { csvText, accountId, newAccountName, moneyOutIsNegative } = req.body || {};
+  const { csvText, accountId, newAccountName, newAccountIsCard, moneyOutIsNegative } = req.body || {};
   if (!csvText) return res.status(400).json({ error: 'csvText is required' });
   try {
-    res.json(budget.importCsv({ csvText, accountId, newAccountName, moneyOutIsNegative: moneyOutIsNegative !== false }));
+    res.json(budget.importCsv({ csvText, accountId, newAccountName, newAccountIsCard: !!newAccountIsCard, moneyOutIsNegative: moneyOutIsNegative !== false }));
   } catch (e) {
     fail(res, e);
   }

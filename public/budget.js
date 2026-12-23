@@ -961,21 +961,21 @@
   });
 
   $('budgetImportBtn').addEventListener('click', () => {
-    const csvAccounts = B.status.accounts.filter((a) => !a.connectionId);
     openModal('Import a bank statement', `
-      <p class="portal-hint" style="margin:0 0 12px;">In your bank’s website, download your transactions as a <strong>CSV</strong> file, then choose it here. Transactions you’ve already imported are skipped.</p>
+      <p class="portal-hint" style="margin:0 0 12px;">In your bank’s website, download your transactions as a <strong>CSV</strong> file, then choose it here. Transactions that are already here, from an earlier import or from your connected bank, are skipped.</p>
       <label>CSV file <input type="file" id="budgetCsvFile" accept=".csv,text/csv" /></label>
       <label>Which account is this?
         <select id="budgetCsvAccount">
           <option value="">A new account…</option>
-          ${csvAccounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}
+          ${B.status.accounts.map((a) => `<option value="${a.id}">${esc(a.name)}${a.mask ? ` ••${esc(a.mask)}` : ''}</option>`).join('')}
         </select>
       </label>
       <label id="budgetCsvNewWrap">Name it <input type="text" id="budgetCsvNewName" placeholder="e.g. Business checking" /></label>
+      <label class="budget-check" id="budgetCsvCardWrap"><input type="checkbox" id="budgetCsvCard" /> This is a credit card</label>
       <label class="budget-check"><input type="checkbox" id="budgetCsvNeg" checked /> Purchases show as negative numbers in this file (most banks)</label>
       <div id="budgetCsvResult" class="portal-hint" style="margin:10px 0 0;"></div>
       <div class="modal-actions"><button class="btn" id="budgetCsvCancel">Cancel</button><button class="btn primary" id="budgetCsvGo">Import</button></div>`);
-    $('budgetCsvAccount').onchange = () => { $('budgetCsvNewWrap').style.display = $('budgetCsvAccount').value ? 'none' : ''; };
+    $('budgetCsvAccount').onchange = () => { ['budgetCsvNewWrap', 'budgetCsvCardWrap'].forEach((id) => { $(id).style.display = $('budgetCsvAccount').value ? 'none' : ''; }); };
     $('budgetCsvCancel').onclick = closeModal;
     $('budgetCsvGo').onclick = async () => {
       const file = $('budgetCsvFile').files[0];
@@ -990,12 +990,14 @@
             csvText: await file.text(),
             accountId: $('budgetCsvAccount').value || null,
             newAccountName: $('budgetCsvNewName').value,
+            newAccountIsCard: $('budgetCsvCard').checked,
             moneyOutIsNegative: $('budgetCsvNeg').checked,
           }),
         });
         $('budgetCsvResult').textContent = `Imported ${res.added} transaction${res.added === 1 ? '' : 's'}`
-          + (res.duplicates ? `, skipped ${res.duplicates} already imported` : '')
-          + (res.skipped ? `, ${res.skipped} row${res.skipped === 1 ? '' : 's'} couldn’t be read` : '') + '.';
+          + (res.duplicates ? `, skipped ${res.duplicates} already here` : '')
+          + (res.skipped ? `, ${res.skipped} row${res.skipped === 1 ? '' : 's'} couldn’t be read` : '') + '.'
+          + (res.cardPayments ? ` ${res.cardPayments} card payment${res.cardPayments === 1 ? '' : 's'} left out of income and spending.` : '');
         btn.textContent = 'Done';
         btn.disabled = false;
         btn.onclick = () => { closeModal(); loadBudgetTab(); };
